@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>치이 직캠 아카이브 · 17Hz.(이나츠)</title>
+<style>
+:root{--bg:#0f0d17;--card:#1b1826;--pink:#ff7eb6;--sky:#8ad8ff;--txt:#eee;--sub:#a9a3bd}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+header{padding:36px 20px 20px;text-align:center;background:linear-gradient(135deg,#3a1f4d,#1b2a4d)}
+h1{margin:0;font-size:2rem}h1 span{color:var(--pink)}header p{color:var(--sub);margin:8px 0 0}
+.bar{max-width:1100px;margin:20px auto;padding:0 16px;display:flex;gap:8px;flex-wrap:wrap}
+.bar input,.bar select{flex:1;min-width:180px;padding:12px 14px;border-radius:12px;border:1px solid #333;background:var(--card);color:var(--txt);font-size:1rem}
+.bar button{padding:12px 18px;border:0;border-radius:12px;background:var(--pink);color:#111;font-weight:700;cursor:pointer}
+.bar button.alt{background:var(--sky)}
+#status{max-width:1100px;margin:0 auto;padding:0 16px;color:var(--sub);font-size:.9rem}
+.grid{max-width:1100px;margin:16px auto 60px;padding:0 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.card{background:var(--card);border-radius:14px;overflow:hidden;cursor:pointer;transition:transform .15s}
+.card:hover{transform:translateY(-4px)}.card img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
+.card .b{padding:10px 12px}.card h3{font-size:.92rem;margin:0 0 6px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card small{color:var(--sub)}
+#modal{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:9;padding:16px}
+#modal.on{display:flex}#modal .box{width:min(960px,100%)}#modal iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:12px}
+#modal .row{display:flex;justify-content:space-between;margin-top:10px;gap:10px}#modal a,#modal button{color:var(--sky);background:none;border:0;font-size:1rem;cursor:pointer}
+details{max-width:1100px;margin:0 auto;padding:0 16px;color:var(--sub)}details input{width:100%;padding:10px;margin-top:8px;border-radius:10px;border:1px solid #333;background:var(--card);color:var(--txt)}
+</style>
+</head>
+<body>
+<header><h1>🐾 <span>치이</span> 직캠 아카이브</h1><p>17Hz.(이나츠) 치이 · ちい · Chii 팬캠 모음</p></header>
+
+<div class="bar">
+  <input id="q" placeholder="공연명·곡명·날짜로 검색 (예: 閃光, 2610, 아스트라)">
+  <select id="sort"><option value="date">최신순</option><option value="relevance">관련도순</option><option value="viewCount">조회수순</option></select>
+  <button onclick="search()">검색</button>
+  <button class="alt" onclick="refresh(true)">🔄 최신 직캠 불러오기</button>
+</div>
+<details><summary>⚙️ YouTube API 키 설정 (실시간 검색용)</summary>
+<input id="key" placeholder="AIza... 키를 붙여넣으면 이 브라우저에 저장됩니다">
+</details>
+<div id="status"></div>
+<div class="grid" id="grid"></div>
+
+<div id="modal" onclick="if(event.target===this)closeV()"><div class="box">
+<iframe id="player" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
+<div class="row"><a id="ytlink" target="_blank">YouTube에서 보기 ↗</a><button onclick="closeV()">닫기 ✕</button></div>
+</div></div>
+
+<script src="seed.js"></script>
+<script>
+const BASE='17Hz 이나츠 치이 직캠';
+const CHII=/치이|chii|ちい/i;
+let KEY=localStorage.getItem('ytkey')||window.YT_API_KEY||'';
+const keyEl=document.getElementById('key');keyEl.value=KEY;
+keyEl.onchange=()=>{KEY=keyEl.value.trim();localStorage.setItem('ytkey',KEY);refresh(true)};
+const PERIOD=2*24*60*60*1000; // 검색 주기: 2일
+let all=[...SEED];
+const $=id=>document.getElementById(id);
+function render(list){
+  $('grid').innerHTML=list.map(v=>`<div class="card" onclick="play('${v.id}')">
+  <img loading="lazy" src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg">
+  <div class="b"><h3>${esc(v.title)}</h3><small>${esc(v.channel)} · ${v.date.slice(0,10)}</small></div></div>`).join('')||'<p>결과가 없어요.</p>';
+}
+function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML.replace(/'/g,'&#39;')}
+function merge(items){const m=new Map(all.map(v=>[v.id,v]));items.forEach(v=>m.set(v.id,v));all=[...m.values()].sort((a,b)=>b.date.localeCompare(a.date))}
+async function yt(q,order){
+  const u=`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=50&order=${order}&q=${encodeURIComponent(q)}&key=${KEY}`;
+  const r=await fetch(u);const j=await r.json();if(j.error)throw new Error(j.error.message);
+  const t=document.createElement('textarea');
+  return j.items.map(i=>{t.innerHTML=i.snippet.title;return{id:i.id.videoId,title:t.value,channel:i.snippet.channelTitle,date:i.snippet.publishedAt}}).filter(v=>CHII.test(v.title));
+}
+async function refresh(force){
+  const last=+localStorage.getItem('lastFetch')||0;
+  if(!force||!KEY){$('status').textContent=`직캠 ${all.length}개 · 목록 자동 갱신일 ${window.UPDATED||'2026-12-07'} (2일마다 자동 갱신)`;return render(all)}
+  $('status').textContent='YouTube에서 최신 직캠 검색 중…';
+  try{merge(await yt(BASE,'date'));localStorage.setItem('lastFetch',Date.now());localStorage.setItem('cache',JSON.stringify(all));$('status').textContent=`직캠 ${all.length}개 · 방금 갱신됨 (다음 자동 갱신: 2일 후)`}catch(e){$('status').textContent='갱신 실패: '+e.message}
+  render(all);
+}
+async function search(){
+  const q=$('q').value.trim(),order=$('sort').value;
+  const local=all.filter(v=>(v.title+v.channel+v.date).toLowerCase().includes(q.toLowerCase()));
+  if(!KEY||!q){$('status').textContent=`"${q}" 저장된 목록에서 ${local.length}개`;return render(local)}
+  $('status').textContent='검색 중…';
+  try{const r=await yt(BASE+' '+q,order);merge(r);const ids=new Set(r.map(v=>v.id));
+    const res=[...r,...local.filter(v=>!ids.has(v.id))];$('status').textContent=`"${q}" 결과 ${res.length}개`;render(res)}
+  catch(e){$('status').textContent='검색 실패, 저장된 목록에서 표시: '+e.message;render(local)}
+}
+$('q').addEventListener('keydown',e=>e.key==='Enter'&&search());
+function play(id){$('player').src=`https://www.youtube.com/embed/${id}?autoplay=1`;$('ytlink').href=`https://youtu.be/${id}`;$('modal').classList.add('on')}
+function closeV(){$('player').src='';$('modal').classList.remove('on')}
+refresh();
+</script>
+</body>
+</html>
