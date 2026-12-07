@@ -2,27 +2,49 @@
 import json, os, re, urllib.parse, urllib.request, datetime, html
 
 KEY = os.environ["YT_API_KEY"]
+# 검색어 (원하는 만큼 추가 가능)
+QUERIES = ["17Hz 이나츠 치이 직캠", "17Hz chii", "17Hz 치이", "이나츠 치이",
+           "이나츠 직캠", "17Hz 직캠", "17Hz fancam", "17Hz ちい"]
 CHII = re.compile(r"치이|chii|ちい", re.I)
+GROUP = re.compile(r"17\s*hz|이나츠", re.I)
+OTHERS = re.compile(r"시논|아카|shinon|\baka\b|しのん|あか", re.I)
+
 path = os.path.join(os.path.dirname(__file__), "seed.js")
 src = open(path, encoding="utf-8").read()
 body = src[src.index("const SEED=") + len("const SEED="):].rstrip().rstrip(";")
-items = json.loads(re.sub(r"(\{|,)(id|title|channel|date):", r'\1"\2":', body))
+try:
+    items = json.loads(body)
+except Exception:
+    items = json.loads(re.sub(r"(\{|,)(id|title|channel|date):", r'\1"\2":', body))
 known = {v["id"]: v for v in items}
 
-for q in ["17Hz 이나츠 치이 직캠", "17Hz ちい 直撮り", "17Hz Chii fancam"]:
-    url = "https://www.googleapis.com/youtube/v3/search?" + urllib.parse.urlencode(
-        {"part": "snippet", "type": "video", "maxResults": 50, "order": "date", "q": q, "key": KEY})
-    data = json.load(urllib.request.urlopen(url))
-    for it in data.get("items", []):
-        s = it["snippet"]; t = html.unescape(s["title"])
-        if CHII.search(t):
-            known[it["id"]["videoId"]] = {"id": it["id"]["videoId"], "title": t,
-                                          "channel": html.unescape(s["channelTitle"]), "date": s["publishedAt"][:10]}
+def keep(title, desc):
+    if CHII.search(title):                       # 제목에 치이 → 포함
+        return True
+    if GROUP.search(title):
+        if CHII.search(desc):                     # 설명에 치이 → 포함
+            return True
+        return not OTHERS.search(title)           # 그룹 전체캠 포함, 다른 멤버 개인캠 제외
+    return False
+
+for q in QUERIES:
+    token = None
+    for _ in range(2):  # 검색어마다 최대 100개
+        p = {"part": "snippet", "type": "video", "maxResults": 50, "order": "date", "q": q, "key": KEY}
+        if token: p["pageToken"] = token
+        data = json.load(urllib.request.urlopen("https://www.googleapis.com/youtube/v3/search?" + urllib.parse.urlencode(p)))
+        for it in data.get("items", []):
+            s = it["snippet"]; t = html.unescape(s["title"]); d = html.unescape(s.get("description", ""))
+            if keep(t, d):
+                known[it["id"]["videoId"]] = {"id": it["id"]["videoId"], "title": t,
+                                              "channel": html.unescape(s["channelTitle"]), "date": s["publishedAt"][:10]}
+        token = data.get("nextPageToken")
+        if not token: break
 
 out = sorted(known.values(), key=lambda v: v["date"], reverse=True)
 today = datetime.date.today().isoformat()
 with open(path, "w", encoding="utf-8") as f:
     f.write(f"// 직캠 목록 (자동 갱신: {today}, 2일 주기)\n")
     f.write("window.UPDATED='" + today + "';\n")
-    f.write("const SEED=" + json.dumps(out, ensure_ascii=False, indent=0) + ";\n")
+    f.write("const SEED=" + json.dumps(out, ensure_ascii=False) + ";\n")
 print(len(out), "videos")

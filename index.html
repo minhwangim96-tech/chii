@@ -22,6 +22,12 @@ h1{margin:0;font-size:2rem}h1 span{color:var(--pink)}header p{color:var(--sub);m
 #modal{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:9;padding:16px}
 #modal.on{display:flex}#modal .box{width:min(960px,100%)}#modal iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:12px}
 #modal .row{display:flex;justify-content:space-between;margin-top:10px;gap:10px}#modal a,#modal button{color:var(--sky);background:none;border:0;font-size:1rem;cursor:pointer}
+.tabs{max-width:1100px;margin:0 auto 10px;padding:0 16px;display:flex;gap:8px;flex-wrap:wrap}
+.tabs button{padding:8px 16px;border-radius:999px;border:1px solid #444;background:var(--card);color:var(--txt);cursor:pointer;font-size:.95rem}
+.tabs button.on{background:var(--pink);color:#111;border-color:var(--pink);font-weight:700}
+.tag{display:inline-block;font-size:.72rem;padding:2px 8px;border-radius:999px;margin-bottom:6px;font-weight:700}
+.tag.chii{background:var(--pink);color:#111}.tag.group{background:var(--sky);color:#111}
+.card.chii{outline:2px solid var(--pink)}
 details{max-width:1100px;margin:0 auto;padding:0 16px;color:var(--sub)}details input{width:100%;padding:10px;margin-top:8px;border-radius:10px;border:1px solid #333;background:var(--card);color:var(--txt)}
 </style>
 </head>
@@ -32,12 +38,14 @@ details{max-width:1100px;margin:0 auto;padding:0 16px;color:var(--sub)}details i
   <input id="q" placeholder="공연명·곡명·날짜로 검색 (예: 閃光, 2610, 아스트라)">
   <select id="sort"><option value="date">최신순</option><option value="relevance">관련도순</option><option value="viewCount">조회수순</option></select>
   <button onclick="search()">검색</button>
-  <button class="alt" onclick="refresh(true)">🔄 최신 직캠 불러오기</button>
 </div>
-<details><summary>⚙️ YouTube API 키 설정 (실시간 검색용)</summary>
-<input id="key" placeholder="AIza... 키를 붙여넣으면 이 브라우저에 저장됩니다">
-</details>
-<div id="status"></div>
+<input id="key" type="hidden">
+<div class="tabs" id="tabs">
+  <button data-t="chii" class="on">🐾 치이 직캠</button>
+  <button data-t="group">🎤 17Hz 그룹 직캠</button>
+  <button data-t="all">전체</button>
+</div>
+<div id="status" style="display:none"></div>
 <div class="grid" id="grid"></div>
 
 <div id="modal" onclick="if(event.target===this)closeV()"><div class="box">
@@ -55,10 +63,19 @@ keyEl.onchange=()=>{KEY=keyEl.value.trim();localStorage.setItem('ytkey',KEY);ref
 const PERIOD=2*24*60*60*1000; // 검색 주기: 2일
 let all=[...SEED];
 const $=id=>document.getElementById(id);
+const OTHERS=/시논|아카|shinon|\baka\b|しのん|あか/i, GROUP=/17\s*hz|이나츠/i;
+const tagOf=v=>CHII.test(v.title)?'chii':'group';
+const keep=(t,d)=>CHII.test(t)||(GROUP.test(t)&&(CHII.test(d)||!OTHERS.test(t)));
+let TAB='chii',last=[];
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));render(last)});
 function render(list){
-  $('grid').innerHTML=list.map(v=>`<div class="card" onclick="play('${v.id}')">
+  last=list;
+  const n={chii:0,group:0};list.forEach(v=>n[tagOf(v)]++);
+  const bs=document.querySelectorAll('#tabs button');bs[0].textContent=`🐾 치이 직캠 ${n.chii}`;bs[1].textContent=`🎤 17Hz 그룹 직캠 ${n.group}`;bs[2].textContent=`전체 ${list.length}`;
+  list=TAB==='all'?[...list].sort((a,b)=>(tagOf(a)==='chii'?0:1)-(tagOf(b)==='chii'?0:1)||b.date.localeCompare(a.date)):list.filter(v=>tagOf(v)===TAB);
+  $('grid').innerHTML=list.map(v=>`<div class="card ${tagOf(v)}" onclick="play('${v.id}')">
   <img loading="lazy" src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg">
-  <div class="b"><h3>${esc(v.title)}</h3><small>${esc(v.channel)} · ${v.date.slice(0,10)}</small></div></div>`).join('')||'<p>결과가 없어요.</p>';
+  <div class="b"><span class="tag ${tagOf(v)}">${tagOf(v)==='chii'?'#치이 직캠':'#17Hz 그룹'}</span><h3>${esc(v.title)}</h3><small>${esc(v.channel)} · ${v.date.slice(0,10)}</small></div></div>`).join('')||'<p>결과가 없어요.</p>';
 }
 function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML.replace(/'/g,'&#39;')}
 function merge(items){const m=new Map(all.map(v=>[v.id,v]));items.forEach(v=>m.set(v.id,v));all=[...m.values()].sort((a,b)=>b.date.localeCompare(a.date))}
@@ -66,7 +83,7 @@ async function yt(q,order){
   const u=`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=50&order=${order}&q=${encodeURIComponent(q)}&key=${KEY}`;
   const r=await fetch(u);const j=await r.json();if(j.error)throw new Error(j.error.message);
   const t=document.createElement('textarea');
-  return j.items.map(i=>{t.innerHTML=i.snippet.title;return{id:i.id.videoId,title:t.value,channel:i.snippet.channelTitle,date:i.snippet.publishedAt}}).filter(v=>CHII.test(v.title));
+  return j.items.map(i=>{t.innerHTML=i.snippet.title;const title=t.value;t.innerHTML=i.snippet.description||'';return{id:i.id.videoId,title,desc:t.value,channel:i.snippet.channelTitle,date:i.snippet.publishedAt}}).filter(v=>keep(v.title,v.desc)).map(({desc,...v})=>v);
 }
 async function refresh(force){
   const last=+localStorage.getItem('lastFetch')||0;
