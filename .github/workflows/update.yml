@@ -1,0 +1,21 @@
+name: 치이 직캠 자동 갱신 (2일 주기)
+on:
+  schedule:
+    - cron: "0 0 */2 * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 update.py
+        env:
+          YT_API_KEY: ${{ secrets.YT_API_KEY }}
+      - run: |
+          git config user.name "fancam-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add seed.js
+          git diff --cached --quiet || git commit -m "직캠 목록 자동 갱신"
+          git push
