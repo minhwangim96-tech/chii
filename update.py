@@ -41,6 +41,20 @@ for q in QUERIES:
         token = data.get("nextPageToken")
         if not token: break
 
+# 영상 길이(초) 채우기 → 60초 미만은 사이트에서 '숏폼' 탭으로 분류
+def iso_sec(s):
+    m = re.match(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", s or "")
+    if not m: return None
+    d, h, mi, se = (int(x or 0) for x in m.groups())
+    return d*86400 + h*3600 + mi*60 + se
+
+need = [i for i, v in known.items() if "sec" not in v]
+for k in range(0, len(need), 50):
+    p = {"part": "contentDetails", "id": ",".join(need[k:k+50]), "key": KEY}
+    data = json.load(urllib.request.urlopen("https://www.googleapis.com/youtube/v3/videos?" + urllib.parse.urlencode(p)))
+    for it in data.get("items", []):
+        known[it["id"]]["sec"] = iso_sec(it["contentDetails"].get("duration"))
+
 out = sorted(known.values(), key=lambda v: v["date"], reverse=True)
 today = datetime.date.today().isoformat()
 with open(path, "w", encoding="utf-8") as f:

@@ -28,24 +28,42 @@ h1{margin:0;font-size:2rem}h1 span{color:var(--pink)}header p{color:var(--sub);m
 .tag{display:inline-block;font-size:.72rem;padding:2px 8px;border-radius:999px;margin-bottom:6px;font-weight:700}
 .tag.chii{background:var(--pink);color:#111}.tag.group{background:var(--sky);color:#111}
 .card.chii{outline:2px solid var(--pink)}
+.side{position:fixed;top:0;bottom:0;width:calc((100vw - 1140px)/2);display:none;overflow:hidden;z-index:0}
+.side img{width:100%;height:100%;object-fit:cover}
+.side.l{left:0}.side.l img{object-position:42% 50%}
+.side.r{right:0}.side.r img{object-position:88% 50%}
+.side::after{content:"";position:absolute;inset:0;background:linear-gradient(to right,transparent 60%,var(--bg))}
+.side.r::after{background:linear-gradient(to left,transparent 60%,var(--bg))}
+.topban{display:block;width:100%;max-height:260px;object-fit:cover;object-position:50% 35%}
+@media (min-width:1400px){.side{display:block}.topban{display:none}}
+main{position:relative;z-index:1}
+.tag.short{background:#ffd56b;color:#111}
+.card .dur{position:absolute;right:8px;top:8px;background:#000b;color:#fff;font-size:.75rem;padding:2px 6px;border-radius:6px}
+.card .th{position:relative}
 details{max-width:1100px;margin:0 auto;padding:0 16px;color:var(--sub)}details input{width:100%;padding:10px;margin-top:8px;border-radius:10px;border:1px solid #333;background:var(--card);color:var(--txt)}
 </style>
 </head>
 <body>
+<div class="side l"><img src="banner.jpg" alt="치이"></div>
+<div class="side r"><img src="banner.jpg" alt="치이"></div>
+<main>
+<img class="topban" src="banner.jpg" alt="Happy Birthday CHII">
 <header><h1>🐾 <span>치이</span> 직캠 아카이브</h1><p>17Hz.(이나츠) 치이 · ちい · Chii 팬캠 모음</p></header>
 
 <div class="bar">
   <input id="q" placeholder="공연명·곡명·날짜로 검색 (예: 閃光, 2610, 아스트라)">
   <select id="sort"><option value="date">최신순</option><option value="relevance">관련도순</option><option value="viewCount">조회수순</option></select>
   <button onclick="search()">검색</button>
+  <button class="alt" onclick="refresh(true)">🔄 최신 직캠 불러오기</button>
 </div>
-<input id="key" type="hidden">
+
 <div class="tabs" id="tabs">
   <button data-t="chii" class="on">🐾 치이 직캠</button>
   <button data-t="group">🎤 17Hz 그룹 직캠</button>
+  <button data-t="short">⚡ 1분 미만 영상</button>
   <button data-t="all">전체</button>
 </div>
-<div id="status" style="display:none"></div>
+<div id="status"></div>
 <div class="grid" id="grid"></div>
 
 <div id="modal" onclick="if(event.target===this)closeV()"><div class="box">
@@ -57,9 +75,7 @@ details{max-width:1100px;margin:0 auto;padding:0 16px;color:var(--sub)}details i
 <script>
 const BASE='17Hz 이나츠 치이 직캠';
 const CHII=/치이|chii|ちい/i;
-let KEY=localStorage.getItem('ytkey')||window.YT_API_KEY||'';
-const keyEl=document.getElementById('key');keyEl.value=KEY;
-keyEl.onchange=()=>{KEY=keyEl.value.trim();localStorage.setItem('ytkey',KEY);refresh(true)};
+
 const PERIOD=2*24*60*60*1000; // 검색 주기: 2일
 let all=[...SEED];
 const $=id=>document.getElementById(id);
@@ -68,34 +84,37 @@ const tagOf=v=>CHII.test(v.title)?'chii':'group';
 const keep=(t,d)=>CHII.test(t)||(GROUP.test(t)&&(CHII.test(d)||!OTHERS.test(t)));
 let TAB='chii',last=[];
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));render(last)});
+const isShort=v=>v.sec!=null&&v.sec<60;
+const fmt=s=>{const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
 function render(list){
   last=list;
-  const n={chii:0,group:0};list.forEach(v=>n[tagOf(v)]++);
-  const bs=document.querySelectorAll('#tabs button');bs[0].textContent=`🐾 치이 직캠 ${n.chii}`;bs[1].textContent=`🎤 17Hz 그룹 직캠 ${n.group}`;bs[2].textContent=`전체 ${list.length}`;
-  list=TAB==='all'?[...list].sort((a,b)=>(tagOf(a)==='chii'?0:1)-(tagOf(b)==='chii'?0:1)||b.date.localeCompare(a.date)):list.filter(v=>tagOf(v)===TAB);
-  $('grid').innerHTML=list.map(v=>`<div class="card ${tagOf(v)}" onclick="play('${v.id}')">
-  <img loading="lazy" src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg">
-  <div class="b"><span class="tag ${tagOf(v)}">${tagOf(v)==='chii'?'#치이 직캠':'#17Hz 그룹'}</span><h3>${esc(v.title)}</h3><small>${esc(v.channel)} · ${v.date.slice(0,10)}</small></div></div>`).join('')||'<p>결과가 없어요.</p>';
+  const long=list.filter(v=>!isShort(v)), shorts=list.filter(isShort);
+  const n={chii:0,group:0};long.forEach(v=>n[tagOf(v)]++);
+  const bs=document.querySelectorAll('#tabs button');bs[0].textContent=`🐾 치이 직캠 ${n.chii}`;bs[1].textContent=`🎤 17Hz 그룹 직캠 ${n.group}`;bs[2].textContent=`⚡ 1분 미만 영상 ${shorts.length}`;bs[3].textContent=`전체 ${long.length}`;
+  const byDate=(a,b)=>b.date.localeCompare(a.date);
+  list=TAB==='short'?[...shorts].sort(byDate):TAB==='all'?[...long].sort(byDate):long.filter(v=>tagOf(v)===TAB);
+  $('grid').innerHTML=list.map(v=>{const t=isShort(v)?'short':tagOf(v);return `<div class="card ${tagOf(v)}" onclick="play('${v.id}')">
+  <div class="th"><img loading="lazy" src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg">${v.sec?`<span class="dur">${fmt(v.sec)}</span>`:''}</div>
+  <div class="b"><span class="tag ${t}">${t==='short'?'#1분 미만':t==='chii'?'#치이 직캠':'#17Hz 그룹'}</span><h3>${esc(v.title)}</h3><small>${esc(v.channel)} · ${v.date.slice(0,10)}</small></div></div>`}).join('')||'<p>결과가 없어요.</p>';
 }
 function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML.replace(/'/g,'&#39;')}
 function merge(items){const m=new Map(all.map(v=>[v.id,v]));items.forEach(v=>m.set(v.id,v));all=[...m.values()].sort((a,b)=>b.date.localeCompare(a.date))}
 async function yt(q,order){
-  const u=`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=50&order=${order}&q=${encodeURIComponent(q)}&key=${KEY}`;
-  const r=await fetch(u);const j=await r.json();if(j.error)throw new Error(j.error.message);
+  const r=await fetch(`.netlify/functions/search?order=${order}&q=${encodeURIComponent(q)}`);const j=await r.json();if(j.error)throw new Error(j.error);
   const t=document.createElement('textarea');
-  return j.items.map(i=>{t.innerHTML=i.snippet.title;const title=t.value;t.innerHTML=i.snippet.description||'';return{id:i.id.videoId,title,desc:t.value,channel:i.snippet.channelTitle,date:i.snippet.publishedAt}}).filter(v=>keep(v.title,v.desc)).map(({desc,...v})=>v);
+  return j.items.map(i=>{t.innerHTML=i.title;const title=t.value;t.innerHTML=i.desc;return{id:i.id,title,desc:t.value,channel:i.channel,date:i.date,sec:i.sec}}).filter(v=>keep(v.title,v.desc)).map(({desc,...v})=>v);
 }
 async function refresh(force){
   const last=+localStorage.getItem('lastFetch')||0;
-  if(!force||!KEY){$('status').textContent=`직캠 ${all.length}개 · 목록 자동 갱신일 ${window.UPDATED||'2026-12-07'} (2일마다 자동 갱신)`;return render(all)}
+  if(!force){$('status').textContent='';return render(all)}
   $('status').textContent='YouTube에서 최신 직캠 검색 중…';
-  try{merge(await yt(BASE,'date'));localStorage.setItem('lastFetch',Date.now());localStorage.setItem('cache',JSON.stringify(all));$('status').textContent=`직캠 ${all.length}개 · 방금 갱신됨 (다음 자동 갱신: 2일 후)`}catch(e){$('status').textContent='갱신 실패: '+e.message}
+  try{merge(await yt(BASE,'date'));$('status').textContent=`✨ 최신 직캠까지 불러왔어요 (총 ${all.length}개)`}catch(e){$('status').textContent='갱신 실패: '+e.message}
   render(all);
 }
 async function search(){
   const q=$('q').value.trim(),order=$('sort').value;
   const local=all.filter(v=>(v.title+v.channel+v.date).toLowerCase().includes(q.toLowerCase()));
-  if(!KEY||!q){$('status').textContent=`"${q}" 저장된 목록에서 ${local.length}개`;return render(local)}
+  if(!q){$('status').textContent='';return render(all)}
   $('status').textContent='검색 중…';
   try{const r=await yt(BASE+' '+q,order);merge(r);const ids=new Set(r.map(v=>v.id));
     const res=[...r,...local.filter(v=>!ids.has(v.id))];$('status').textContent=`"${q}" 결과 ${res.length}개`;render(res)}
@@ -106,5 +125,6 @@ function play(id){$('player').src=`https://www.youtube.com/embed/${id}?autoplay=
 function closeV(){$('player').src='';$('modal').classList.remove('on')}
 refresh();
 </script>
+</main>
 </body>
 </html>
