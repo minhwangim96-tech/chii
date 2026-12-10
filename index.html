@@ -86,16 +86,29 @@ let TAB='chii',last=[];
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));render(last)});
 const isShort=v=>v.sec!=null&&v.sec<60;
 const fmt=s=>{const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
+// 제목 속 공연 날짜 읽기 (261209 / 20261209 / 26.12.09 / 2026-12-09). 없으면 업로드일 사용
+function perfDate(v){
+  if(v._pd!==undefined)return v._pd;
+  const t=v.title, pats=[/(?<!\d)(20\d{2})[.\-\/]?\s?(\d{2})[.\-\/]?\s?(\d{2})(?!\d)/,/(?<!\d)(\d{2})\.\s?(\d{1,2})\.\s?(\d{1,2})(?!\d)/,/(?<!\d)(\d{2})(\d{2})(\d{2})(?!\d)/];
+  for(const p of pats){const m=t.match(p);if(!m)continue;
+    let y=+m[1];if(y<100)y+=2000;const mo=+m[2],d=+m[3];
+    if(y<2020||y>2035||mo<1||mo>12||d<1||d>31)continue;
+    const s=`${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    if(s>v.date.slice(0,10))continue; // 업로드보다 미래면 날짜 아님
+    return v._pd=s;}
+  return v._pd='';
+}
+const showDate=v=>perfDate(v)||v.date.slice(0,10);
 function render(list){
   last=list;
   const long=list.filter(v=>!isShort(v)), shorts=list.filter(isShort);
   const n={chii:0,group:0};long.forEach(v=>n[tagOf(v)]++);
   const bs=document.querySelectorAll('#tabs button');bs[0].textContent=`🐾 치이 직캠 ${n.chii}`;bs[1].textContent=`🎤 이나츠 직캠(아카·시논·그룹) ${n.group}`;bs[2].textContent=`⚡ 1분 미만 영상 ${shorts.length}`;bs[3].textContent=`전체 ${long.length}`;
-  const byDate=(a,b)=>b.date.localeCompare(a.date);
-  list=TAB==='short'?[...shorts].sort(byDate):TAB==='all'?[...long].sort(byDate):long.filter(v=>tagOf(v)===TAB);
+  const byDate=(a,b)=>showDate(b).localeCompare(showDate(a))||b.date.localeCompare(a.date);
+  list=TAB==='short'?[...shorts].sort(byDate):TAB==='all'?[...long].sort(byDate):long.filter(v=>tagOf(v)===TAB).sort(byDate);
   $('grid').innerHTML=list.map(v=>{const t=isShort(v)?'short':tagOf(v);return `<div class="card ${tagOf(v)}" onclick="play('${v.id}')">
   <div class="th"><img loading="lazy" src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg">${v.sec?`<span class="dur">${fmt(v.sec)}</span>`:''}</div>
-  <div class="b"><span class="tag ${t}">${t==='short'?'#1분 미만':t==='chii'?'#치이 직캠':'#이나츠'}</span><h3>${esc(v.title)}</h3><small>${esc(v.channel)} · ${v.date.slice(0,10)}</small></div></div>`}).join('')||'<p>결과가 없어요.</p>';
+  <div class="b"><span class="tag ${t}">${t==='short'?'#1분 미만':t==='chii'?'#치이 직캠':'#이나츠'}</span><h3>${esc(v.title)}</h3><small>${esc(v.channel)} · ${perfDate(v)?'🎤 공연 '+perfDate(v):'업로드 '+v.date.slice(0,10)}</small></div></div>`}).join('')||'<p>결과가 없어요.</p>';
 }
 function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML.replace(/'/g,'&#39;')}
 function merge(items){const m=new Map(all.map(v=>[v.id,v]));items.forEach(v=>m.set(v.id,v));all=[...m.values()].sort((a,b)=>b.date.localeCompare(a.date))}
