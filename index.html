@@ -74,6 +74,8 @@ details{max-width:1100px;margin:0 auto;padding:0 16px;color:var(--sub)}details i
 <script src="seed.js"></script>
 <script>
 const BASE='17Hz 이나츠 치이 직캠';
+// 🔄 버튼이 함께 찾는 검색어 (치이 + 아카·시논·그룹 직캠)
+const REFRESH_QS=['17Hz 이나츠 치이 직캠','이나츠 직캠','이나츠','17Hz 직캠'];
 const CHII=/치이|chii|ちい/i;
 
 const PERIOD=2*24*60*60*1000; // 검색 주기: 2일
@@ -121,7 +123,9 @@ async function refresh(force){
   const last=+localStorage.getItem('lastFetch')||0;
   if(!force){$('status').textContent='';return render(all)}
   $('status').textContent='YouTube에서 최신 직캠 검색 중…';
-  try{merge(await yt(BASE,'date'));$('status').textContent=`✨ 최신 직캠까지 불러왔어요 (총 ${all.length}개)`}catch(e){$('status').textContent='갱신 실패: '+e.message}
+  try{const rs=await Promise.allSettled(REFRESH_QS.map(q=>yt(q,'date')));
+    const ok=rs.filter(r=>r.status==='fulfilled');if(!ok.length)throw rs[0].reason;
+    ok.forEach(r=>merge(r.value));$('status').textContent=`✨ 최신 직캠까지 불러왔어요 (총 ${all.length}개)`}catch(e){$('status').textContent='갱신 실패: '+e.message}
   render(all);
 }
 async function search(){
