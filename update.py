@@ -3,7 +3,7 @@ import json, os, re, urllib.parse, urllib.request, datetime, html
 
 KEY = os.environ["YT_API_KEY"]
 # 검색어 (원하는 만큼 추가 가능)
-QUERIES = ["17Hz 이나츠 치이 직캠", "17Hz chii", "17Hz 치이", "이나츠 치이",
+QUERIES = ["17Hz 이나츠 치이 직캠", "이나츠 치이 직캠", "이나츠", "17Hz chii", "17Hz 치이", "이나츠 치이",
            "이나츠 직캠", "17Hz 직캠", "17Hz fancam", "17Hz ちい",
            "이나츠 아카", "이나츠 시논", "17Hz 아카", "17Hz 시논"]
 CHII = re.compile(r"치이|chii|ちい", re.I)
